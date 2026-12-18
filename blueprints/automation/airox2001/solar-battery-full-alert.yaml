@@ -1,0 +1,131 @@
+blueprint:
+  name: Solar battery full - run the appliances now
+  description: >-
+    When the home battery stays at or above a level (for example 100%) for a
+    few minutes inside a time window, send a notification once a day with the
+    current solar production: it is the right moment to start the washing
+    machine, the dryer or the dishwasher, so the extra solar energy is used
+    instead of being wasted (or sold back for very little).
+
+
+    It also checks at the start of the window, in case the battery was already
+    full earlier. At most one notification per day; no helpers needed (it
+    compares the date this automation last ran with today).
+
+
+    In your notification actions you can use these variables:
+    `{{ message }}` (a ready-made English text), `{{ battery_level }}` (%) and
+    `{{ solar_power }}` (state of the solar sensor, with `{{ solar_unit }}`).
+
+
+    Italiano: quando la batteria è piena ti avvisa (una volta al giorno) che è
+    il momento di accendere lavatrice, asciugatrice o lavastoviglie.
+  domain: automation
+  author: airox2001
+  source_url: https://github.com/airox2001/home-assistant-blueprints/blob/main/blueprints/automation/airox2001/solar-battery-full-alert.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    battery_sensor:
+      name: Battery level sensor
+      description: State of charge of the home battery, in %.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: battery
+    solar_power_sensor:
+      name: Solar power sensor
+      description: Current production of the solar panels (W or kW). Shown in the message.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    threshold:
+      name: Battery level
+      description: >-
+        Notify when the battery is at or above this level. Some systems never
+        report exactly 100%: in that case use 98 or 99.
+      default: 100
+      selector:
+        number:
+          min: 50
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+    duration:
+      name: Minimum duration
+      description: How long the battery must stay at or above the level (avoids alerts when it bounces 99/100%).
+      default:
+        hours: 0
+        minutes: 5
+        seconds: 0
+      selector:
+        duration: {}
+    start_time:
+      name: From
+      description: Notify only after this time.
+      default: "08:00:00"
+      selector:
+        time: {}
+    end_time:
+      name: To
+      description: Notify only before this time (when there is still sun to use).
+      default: "17:00:00"
+      selector:
+        time: {}
+    notify_action:
+      name: Notification actions
+      description: >-
+        One or more actions that send the notification (any notify service,
+        mobile app, a chat bot, a TTS speaker...). Use {{ message }} as the text,
+        or write your own with {{ battery_level }} and {{ solar_power }}.
+      selector:
+        action: {}
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  battery_entity: !input battery_sensor
+  threshold: !input threshold
+
+triggers:
+  - alias: Battery at or above the level for the chosen time
+    trigger: template
+    value_template: "{{ states(battery_entity) | float(-1) >= threshold | float(101) }}"
+    for: !input duration
+  - alias: Start of the time window (battery was already full)
+    trigger: time
+    at: !input start_time
+
+variables:
+  battery_entity: !input battery_sensor
+  solar_entity: !input solar_power_sensor
+  threshold: !input threshold
+  battery_level: "{{ states(battery_entity) | float(0) | round(0) | int }}"
+  solar_power: "{{ states(solar_entity) }}"
+  solar_unit: "{{ state_attr(solar_entity, 'unit_of_measurement') or 'W' }}"
+  message: >-
+    Battery at {{ battery_level }}% and solar is producing {{ solar_power }}
+    {{ solar_unit }}: good time to run the washing machine, dryer or dishwasher.
+
+conditions:
+  - alias: Inside the time window
+    condition: time
+    after: !input start_time
+    before: !input end_time
+  - alias: Battery still at or above the level
+    condition: template
+    value_template: "{{ states(battery_entity) | float(-1) >= threshold | float(101) }}"
+  - alias: Not already notified today
+    condition: template
+    value_template: >-
+      {% set last = this.attributes.last_triggered | default(none, true) %}
+      {{ last is none
+         or (last | as_timestamp(0) | timestamp_custom('%Y-%m-%d')) != now().strftime('%Y-%m-%d') }}
+
+actions:
+  - alias: Send the notification
+    sequence: !input notify_action

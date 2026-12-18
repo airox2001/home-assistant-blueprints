@@ -1,0 +1,151 @@
+blueprint:
+  name: Overload warning - flash a light
+  description: >-
+    When a power sensor stays above a threshold for a few seconds (for example
+    the whole-house consumption measured by an energy meter or a clamp), a
+    light starts flashing and keeps flashing as long as the power stays high.
+    When the power drops back, the light returns exactly as it was before
+    (on or off, brightness and colour), thanks to a scene snapshot.
+
+
+    Useful in homes with a low contracted power, where the meter trips if you
+    run too many appliances together (in Italy typical contracts are 3, 4.5 or
+    6 kW and the meter allows about 10% more: 3.3, 4.95 or 6.6 kW). Set the
+    threshold a little below the power your meter allows.
+
+
+    The power sensor must report watts (W). An optional notification action can
+    use the variables `{{ power }}` (W when it triggered) and `{{ threshold }}`.
+
+
+    Italiano: fa lampeggiare una luce quando il consumo supera la soglia, poi la
+    rimette com'era: utile per non far scattare il contatore.
+  domain: automation
+  author: airox2001
+  source_url: https://github.com/airox2001/home-assistant-blueprints/blob/main/blueprints/automation/airox2001/overload-flash-light.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    power_sensor:
+      name: Power sensor
+      description: Sensor that measures the power to watch, in watts (W).
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    threshold:
+      name: Threshold
+      description: >-
+        Start flashing when the power is above this value. Italian contracts:
+        3 kW → about 3000, 4.5 kW → about 4500, 6 kW → about 6000.
+      default: 6000
+      selector:
+        number:
+          min: 100
+          max: 50000
+          step: 50
+          unit_of_measurement: W
+          mode: box
+    duration:
+      name: Minimum duration
+      description: How long the power must stay above the threshold before the light flashes.
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 5
+      selector:
+        duration: {}
+    light:
+      name: Light(s) to flash
+      description: One or more lights. They flash together and are restored afterwards.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+    blink_interval:
+      name: Blink interval
+      description: Seconds on and seconds off for each blink.
+      default: 1
+      selector:
+        number:
+          min: 0.3
+          max: 10
+          step: 0.1
+          unit_of_measurement: s
+    max_flash_time:
+      name: Maximum flashing time
+      description: >-
+        Safety limit: stop flashing after this many minutes even if the power is
+        still high (for example if the sensor gets stuck). 0 = no limit.
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 120
+          step: 1
+          unit_of_measurement: min
+    notify_action:
+      name: Notification (optional)
+      description: >-
+        Actions to run once when the overload starts, for example a
+        notify action. You can use {{ power }} and {{ threshold }} in the
+        message.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+max_exceeded: silent
+
+variables:
+  power_sensor: !input power_sensor
+  threshold: !input threshold
+  lights: !input light
+  max_flash_time: !input max_flash_time
+  power: "{{ states(power_sensor) | float(0) | round(0) | int }}"
+  started: "{{ as_timestamp(now()) }}"
+  snapshot_id: "{{ this.entity_id.split('.')[1] ~ '_snapshot' }}"
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input threshold
+    for: !input duration
+
+actions:
+  - alias: Save the current state of the light(s)
+    action: scene.create
+    data:
+      scene_id: "{{ snapshot_id }}"
+      snapshot_entities: "{{ lights }}"
+
+  - alias: Optional notification
+    continue_on_error: true
+    sequence: !input notify_action
+
+  - alias: Flash while the power stays above the threshold
+    repeat:
+      while:
+        - condition: numeric_state
+          entity_id: !input power_sensor
+          above: !input threshold
+        - condition: template
+          value_template: >-
+            {{ max_flash_time | int(0) == 0
+               or (as_timestamp(now()) - started | float(0)) < max_flash_time | int(0) * 60 }}
+      sequence:
+        - action: light.turn_on
+          target:
+            entity_id: "{{ lights }}"
+        - delay: !input blink_interval
+        - action: light.turn_off
+          target:
+            entity_id: "{{ lights }}"
+        - delay: !input blink_interval
+
+  - alias: Restore the light(s) as they were
+    action: scene.turn_on
+    target:
+      entity_id: "scene.{{ snapshot_id }}"

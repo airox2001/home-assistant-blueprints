@@ -1,0 +1,531 @@
+blueprint:
+  name: Rain - close the shutters (ask first)
+  description: >-
+    When it starts raining, close the shutters, but ask first if someone is at
+    home.
+
+
+    - Someone at home and inside the time window: an actionable notification
+    arrives on the phone (and watch) with two buttons, "Close" and "Leave
+    open". With no answer, a reminder is sent; with still no answer the
+    shutters close anyway.
+
+    - Outside the time window, or nobody at home: the shutters close at once.
+
+    - Only the shutters that are not already closed (or closing) get the
+    command. If they are all closed, nothing happens and nobody is disturbed.
+
+    - "Leave open" turns on a pause helper (input_boolean): the automation
+    stays quiet until the reset time or until everybody leaves home. At the
+    reset time, if it is still raining, the shutters left open are closed.
+    The same happens when everybody leaves while the pause is on.
+
+    - Optional: a light flashes a few times when the question is asked.
+
+
+    Needs the Home Assistant Companion app (iOS or Android) and a Toggle
+    helper for the pause.
+
+
+    Italiano: quando piove chiude le tapparelle; se sei in casa prima te lo
+    chiede sul telefono (Chiudi / Lascia aperte) e se non rispondi chiude lo
+    stesso.
+  domain: automation
+  author: airox2001
+  source_url: https://github.com/airox2001/home-assistant-blueprints/blob/main/blueprints/automation/airox2001/rain-close-shutters-confirm.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    rain_section:
+      name: Rain
+      icon: mdi:weather-pouring
+      input:
+        rain_sensor:
+          name: Rain sensor
+          description: >-
+            A binary sensor (on = raining) or a numeric sensor such as the rain
+            rate of a weather station.
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - binary_sensor
+                    - sensor
+        rain_threshold:
+          name: Rain threshold (numeric sensors only)
+          description: >-
+            With a numeric sensor it is raining when the value is above this
+            (0 = any rain). Ignored for binary sensors.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 0.1
+              mode: box
+    covers_section:
+      name: Shutters
+      icon: mdi:window-shutter
+      input:
+        covers:
+          name: Shutters / covers
+          description: The covers to close when it rains.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: cover
+    presence_section:
+      name: Presence and time window
+      icon: mdi:home-account
+      input:
+        presence:
+          name: People or zone
+          description: >-
+            Persons, device trackers and/or a zone. Someone is at home when at
+            least one person or tracker is "home", or a zone has at least one
+            person in it.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - person
+                    - device_tracker
+                    - zone
+        start_time:
+          name: Ask from
+          description: Before this time the shutters close without asking.
+          default: "07:00:00"
+          selector:
+            time: {}
+        end_time:
+          name: Ask until
+          description: After this time the shutters close without asking.
+          default: "22:00:00"
+          selector:
+            time: {}
+    notification_section:
+      name: Notification
+      icon: mdi:cellphone-message
+      input:
+        notify_device:
+          name: Phone
+          description: >-
+            The Companion app device that receives the question (the buttons
+            also work on Apple Watch and Wear OS).
+          selector:
+            device:
+              filter:
+                - integration: mobile_app
+        first_timeout:
+          name: Time to answer
+          description: If nobody answers in this time, a reminder is sent.
+          default:
+            hours: 0
+            minutes: 2
+            seconds: 0
+          selector:
+            duration: {}
+        reminder_timeout:
+          name: Time to answer the reminder
+          description: If nobody answers the reminder either, the shutters close.
+          default:
+            hours: 0
+            minutes: 1
+            seconds: 0
+          selector:
+            duration: {}
+        notify_on_auto_close:
+          name: Tell me when they close without asking
+          description: >-
+            Send a simple notification when the shutters close without a
+            question (outside the time window, nobody at home, reset time).
+          default: true
+          selector:
+            boolean: {}
+    pause_section:
+      name: Leave-open pause
+      icon: mdi:pause-circle-outline
+      input:
+        pause_boolean:
+          name: Pause helper
+          description: >-
+            A Toggle (input_boolean) helper, create it in Settings > Devices &
+            services > Helpers. "Leave open" turns it on and the automation stays
+            quiet; it is turned off at the reset time or when everybody leaves.
+            You can also turn it on by hand to pause the automation.
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+        reset_time:
+          name: Reset time
+          description: >-
+            The pause ends at this time; if it is still raining, the shutters
+            left open are closed.
+          default: "23:00:00"
+          selector:
+            time: {}
+    light_section:
+      name: Light (optional)
+      icon: mdi:lightbulb-alert-outline
+      collapsed: true
+      input:
+        flash_lights:
+          name: Light(s) to flash
+          description: >-
+            Flash these lights 3 times when the question is asked, as a visual
+            alert at home. They go back as they were. Leave empty to skip.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: light
+    texts_section:
+      name: Texts
+      description: Translate these into your language if you like.
+      icon: mdi:translate
+      collapsed: true
+      input:
+        title_text:
+          name: Title
+          default: It's raining
+          selector:
+            text: {}
+        question_text:
+          name: Question
+          default: Close the shutters?
+          selector:
+            text: {}
+        reminder_text:
+          name: Reminder
+          default: "Still no answer: the shutters will close in a moment."
+          selector:
+            text: {}
+        close_button:
+          name: Close button
+          default: Close
+          selector:
+            text: {}
+        leave_button:
+          name: Leave-open button
+          default: Leave open
+          selector:
+            text: {}
+        closed_text:
+          name: Closed message
+          default: "Rain: shutters closed."
+          selector:
+            text: {}
+        left_open_text:
+          name: Left-open message
+          default: OK, the shutters stay open. I won't ask again until the reset time.
+          selector:
+            text: {}
+
+mode: single
+max_exceeded: silent
+
+trigger_variables:
+  rain_entity: !input rain_sensor
+  rain_threshold: !input rain_threshold
+  presence: !input presence
+
+triggers:
+  - alias: It starts raining
+    trigger: template
+    id: rain
+    value_template: >-
+      {% if rain_entity.startswith('binary_sensor.') %}
+        {{ is_state(rain_entity, 'on') }}
+      {% else %}
+        {{ states(rain_entity) | float(-1) > rain_threshold | float(0) }}
+      {% endif %}
+  - alias: Reset time
+    trigger: time
+    id: reset
+    at: !input reset_time
+  - alias: Everybody left home
+    trigger: template
+    id: left
+    value_template: >-
+      {% set ns = namespace(home=false) %}
+      {% for e in presence %}
+        {% if e.startswith('zone.') %}
+          {% if states(e) | int(0) > 0 %}{% set ns.home = true %}{% endif %}
+        {% elif is_state(e, 'home') %}{% set ns.home = true %}{% endif %}
+      {% endfor %}
+      {{ not ns.home }}
+
+variables:
+  rain_entity: !input rain_sensor
+  rain_threshold: !input rain_threshold
+  presence: !input presence
+  covers: !input covers
+  flash_lights: !input flash_lights
+  notify_on_auto_close: !input notify_on_auto_close
+  reminder_timeout: !input reminder_timeout
+  title_text: !input title_text
+  question_text: !input question_text
+  reminder_text: !input reminder_text
+  close_button: !input close_button
+  leave_button: !input leave_button
+  closed_text: !input closed_text
+  left_open_text: !input left_open_text
+  notification_tag: "{{ this.entity_id }}"
+  snapshot_id: "{{ this.entity_id.split('.')[1] ~ '_flash' }}"
+  is_raining: >-
+    {% if rain_entity.startswith('binary_sensor.') %}
+      {{ is_state(rain_entity, 'on') }}
+    {% else %}
+      {{ states(rain_entity) | float(-1) > rain_threshold | float(0) }}
+    {% endif %}
+  someone_home: >-
+    {% set ns = namespace(home=false) %}
+    {% for e in presence %}
+      {% if e.startswith('zone.') %}
+        {% if states(e) | int(0) > 0 %}{% set ns.home = true %}{% endif %}
+      {% elif is_state(e, 'home') %}{% set ns.home = true %}{% endif %}
+    {% endfor %}
+    {{ ns.home }}
+  open_covers: >-
+    {{ covers | reject('is_state', 'closed') | reject('is_state', 'closing')
+       | reject('is_state', 'unavailable') | reject('is_state', 'unknown') | list }}
+
+actions:
+  - choose:
+      - alias: Reset time - end the pause and close if it is still raining
+        conditions:
+          - condition: trigger
+            id: reset
+          - condition: state
+            entity_id: !input pause_boolean
+            state: "on"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input pause_boolean
+          - if:
+              - "{{ is_raining and open_covers | count > 0 }}"
+            then:
+              - action: cover.close_cover
+                target:
+                  entity_id: "{{ open_covers }}"
+              - if:
+                  - "{{ notify_on_auto_close }}"
+                then:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ closed_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
+
+      - alias: Everybody left - end the pause and close if it is still raining
+        conditions:
+          - condition: trigger
+            id: left
+          - condition: state
+            entity_id: !input pause_boolean
+            state: "on"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input pause_boolean
+          - if:
+              - "{{ is_raining and open_covers | count > 0 }}"
+            then:
+              - action: cover.close_cover
+                target:
+                  entity_id: "{{ open_covers }}"
+              - if:
+                  - "{{ notify_on_auto_close }}"
+                then:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ closed_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
+
+      - alias: It started raining
+        conditions:
+          - condition: trigger
+            id: rain
+          - alias: Not paused by "Leave open"
+            condition: state
+            entity_id: !input pause_boolean
+            state: "off"
+          - alias: At least one shutter is not closed yet
+            condition: template
+            value_template: "{{ open_covers | count > 0 }}"
+        sequence:
+          - if:
+              - alias: Someone at home
+                condition: template
+                value_template: "{{ someone_home }}"
+              - alias: Inside the time window
+                condition: time
+                after: !input start_time
+                before: !input end_time
+            then:
+              - variables:
+                  action_close: "{{ 'RAIN_CLOSE_' ~ context.id }}"
+                  action_leave: "{{ 'RAIN_LEAVE_' ~ context.id }}"
+
+              - alias: Optional - flash the light(s), then put them back
+                if:
+                  - "{{ flash_lights | count > 0 }}"
+                then:
+                  - action: scene.create
+                    data:
+                      scene_id: "{{ snapshot_id }}"
+                      snapshot_entities: "{{ flash_lights }}"
+                  - repeat:
+                      count: 3
+                      sequence:
+                        - action: light.turn_on
+                          target:
+                            entity_id: "{{ flash_lights }}"
+                        - delay:
+                            milliseconds: 600
+                        - action: light.turn_off
+                          target:
+                            entity_id: "{{ flash_lights }}"
+                        - delay:
+                            milliseconds: 600
+                  - action: scene.turn_on
+                    target:
+                      entity_id: "scene.{{ snapshot_id }}"
+
+              - alias: Ask on the phone
+                domain: mobile_app
+                type: notify
+                device_id: !input notify_device
+                title: "{{ title_text }}"
+                message: "{{ question_text }}"
+                data:
+                  tag: "{{ notification_tag }}"
+                  actions:
+                    - action: "{{ action_close }}"
+                      title: "{{ close_button }}"
+                    - action: "{{ action_leave }}"
+                      title: "{{ leave_button }}"
+                  push:
+                    interruption-level: time-sensitive
+                  ttl: 0
+                  priority: high
+
+              - alias: Wait for the answer
+                wait_for_trigger:
+                  - trigger: event
+                    event_type: mobile_app_notification_action
+                    event_data:
+                      action: "{{ action_close }}"
+                  - trigger: event
+                    event_type: mobile_app_notification_action
+                    event_data:
+                      action: "{{ action_leave }}"
+                timeout: !input first_timeout
+                continue_on_timeout: true
+
+              - variables:
+                  first_answer: "{{ wait.trigger.event.data.action if wait.trigger is not none else '' }}"
+
+              - alias: No answer - send the reminder
+                if:
+                  - "{{ first_answer == '' }}"
+                then:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ reminder_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
+                      actions:
+                        - action: "{{ action_close }}"
+                          title: "{{ close_button }}"
+                        - action: "{{ action_leave }}"
+                          title: "{{ leave_button }}"
+                      push:
+                        interruption-level: time-sensitive
+                      ttl: 0
+                      priority: high
+
+              - alias: Wait for the answer to the reminder (skipped if already answered)
+                wait_for_trigger:
+                  - trigger: event
+                    event_type: mobile_app_notification_action
+                    event_data:
+                      action: "{{ action_close }}"
+                  - trigger: event
+                    event_type: mobile_app_notification_action
+                    event_data:
+                      action: "{{ action_leave }}"
+                timeout: >-
+                  {{ 0 if first_answer != '' else
+                     (reminder_timeout.get('days', 0) | int) * 86400
+                     + (reminder_timeout.get('hours', 0) | int) * 3600
+                     + (reminder_timeout.get('minutes', 0) | int) * 60
+                     + (reminder_timeout.get('seconds', 0) | int) }}
+                continue_on_timeout: true
+
+              - variables:
+                  answer: >-
+                    {{ first_answer if first_answer != ''
+                       else (wait.trigger.event.data.action if wait.trigger is not none else 'none') }}
+
+              - if:
+                  - "{{ answer == action_leave }}"
+                then:
+                  - alias: Leave open - pause until the reset time
+                    action: input_boolean.turn_on
+                    target:
+                      entity_id: !input pause_boolean
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ left_open_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
+                else:
+                  - alias: Close (answer "Close" or no answer)
+                    variables:
+                      to_close: >-
+                        {{ covers | reject('is_state', 'closed') | reject('is_state', 'closing')
+                           | reject('is_state', 'unavailable') | reject('is_state', 'unknown') | list }}
+                  - if:
+                      - "{{ to_close | count > 0 }}"
+                    then:
+                      - action: cover.close_cover
+                        target:
+                          entity_id: "{{ to_close }}"
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ closed_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
+
+            else:
+              - alias: Nobody at home or outside the time window - close at once
+                action: cover.close_cover
+                target:
+                  entity_id: "{{ open_covers }}"
+              - if:
+                  - "{{ notify_on_auto_close }}"
+                then:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "{{ title_text }}"
+                    message: "{{ closed_text }}"
+                    data:
+                      tag: "{{ notification_tag }}"
